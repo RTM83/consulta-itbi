@@ -1,0 +1,35 @@
+<!DOCTYPE html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="manifest" href="manifest.json"><link rel="apple-touch-icon" href="icon-180.png"><meta name="theme-color" content="#17324d"><meta name="robots" content="noindex"><title>Consulta ITBI Rio</title>
+<style>:root{color-scheme:light dark;--l:#8884}body{font:15px system-ui,sans-serif;max-width:860px;margin:auto;padding:16px}
+input,select,button{font:inherit;padding:10px;border:1px solid var(--l);border-radius:8px;box-sizing:border-box;background:Canvas;color:CanvasText}
+#q{width:100%}.f{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0}.f>*{flex:1;min-width:120px}
+#sug button{display:block;width:100%;text-align:left;margin-top:4px}small{opacity:.7}
+.k{display:flex;gap:8px;flex-wrap:wrap}.k div{border:1px solid var(--l);border-radius:10px;padding:10px;flex:1;min-width:130px}.k b{display:block;font-size:19px}
+.t{overflow-x:auto}table{border-collapse:collapse;width:100%;white-space:nowrap}td,th{padding:7px;border-bottom:1px solid var(--l);text-align:right}td:nth-child(-n+3),th:nth-child(-n+3){text-align:left}</style></head><body>
+<h2>Consulta ITBI Rio</h2><small>Vendas de 2011 a out/2026 · valor declarado, não é avaliação</small>
+<p><input id="q" placeholder="Nome da rua (ex.: anibal mendonca)" autocomplete="off"></p><div id="sug"></div>
+<div class="f"><input id="n" placeholder="Número" inputmode="numeric"><input id="u" placeholder="Unidade (ex.: 401)">
+<select id="t"></select><select id="p"><option value="0">Desde 2011</option><option value="10">Últimos 10 anos</option><option value="5">Últimos 5 anos</option><option value="2">Últimos 2 anos</option></select></div>
+<div id="out">Carregando ruas…</div>
+<script>
+const $=i=>document.getElementById(i),norm=s=>s.normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase();
+const esc=s=>String(s).replace(/[&<>"]/g,c=>'&#'+c.charCodeAt(0)+';'),R=v=>'R$ '+Math.round(v).toLocaleString('pt-BR'),M='jan fev mar abr mai jun jul ago set out nov dez'.split(' ');
+let I,rua,rows=[],cache={},lim=200;
+const med=a=>{if(!a.length)return 0;a=[...a].sort((x,y)=>x-y);const h=a.length>>1;return a.length%2?a[h]:(a[h-1]+a[h])/2};
+const m2=a=>a.filter(r=>r[4]>0&&r[5]>0).map(r=>r[5]/r[4]);
+fetch('ruas.json').then(r=>r.json()).then(j=>{I=j;I.ruas.forEach(r=>r.k=norm(r[1]+' '+r[2]));$('t').innerHTML='<option value="">Todas as tipologias</option>'+j.tipos.map((t,i)=>[t,i]).sort().map(([t,i])=>`<option value="${i}">${esc(t)}</option>`).join('');$('out').textContent='Digite a rua para começar.';sug()}).catch(()=>$('out').textContent='Não consegui carregar os dados. Recarregue a página.');
+function sug(){if(!I)return;const w=norm($('q').value).split(/\s+/).filter(Boolean);$('sug').innerHTML='';if(!w.join('').length||rua&&$('q').value===rua[1])return;
+I.ruas.filter(r=>w.every(x=>r.k.includes(x))).slice(0,8).forEach(r=>{const b=document.createElement('button');b.innerHTML=`${esc(r[1])} <small>${esc(r[2])}</small>`;b.onclick=()=>pick(r);$('sug').append(b)});if(!$('sug').children.length)$('sug').textContent='Nenhuma rua encontrada.'}
+async function pick(r){rua=r;$('q').value=r[1];$('sug').innerHTML='';$('out').textContent='Carregando…';const k=r[0]%20;try{if(!cache[k]){const x=await fetch(`${k}.json`);if(!x.ok)throw 0;cache[k]=await x.json()}}catch(e){$('out').textContent='Erro ao carregar a rua. Tente de novo.';return}if(rua!==r)return;rows=cache[k][r[0]];lim=200;show()}
+function show(){if(!rua||!I)return;const n=$('n').value.trim(),u=norm($('u').value.trim()),t=$('t').value,p=+$('p').value;
+const min=p?(2026-p)*100+11:0;
+const base=rows.filter(r=>r[0]>=min&&(t===''||r[3]==t));
+const f=base.filter(r=>(!n||r[1]===n)&&(!u||norm(r[2]).includes(u))).sort((a,b)=>b[0]-a[0]);
+const x=m2(f),s=m2(base),avg=a=>a.length?a.reduce((p,c)=>p+c,0)/a.length:0;
+const anos={};f.forEach(r=>(anos[r[0]/100|0]??=[]).push(r));const sa={};base.forEach(r=>(sa[r[0]/100|0]??=[]).push(r));
+$('out').innerHTML=`<h3>${esc(rua[1])}${n?', '+esc(n):''}</h3><div class="k"><div>Vendas<b>${f.length}</b></div><div>R$/m² mediano<b>${x.length?R(med(x)):'–'}</b></div><div>R$/m² médio<b>${x.length?R(avg(x)):'–'}</b></div><div>Rua inteira (mediana)<b>${s.length?R(med(s)):'–'}</b></div></div>`+
+(f.length?`<h4>Por ano (mediana do m²)</h4><div class="t"><table><tr><th>Ano</th><th>Vendas</th><th>Seleção</th><th>Rua</th></tr>${Object.keys(anos).sort().reverse().map(a=>`<tr><td>${a}</td><td>${anos[a].length}</td><td>${R(med(m2(anos[a])))}</td><td>${R(med(m2(sa[a])))}</td></tr>`).join('')}</table></div>
+<h4>Vendas</h4><div class="t"><table><tr><th>Mês</th><th>Número</th><th>Unidade</th><th>Tipologia</th><th>Área</th><th>Valor</th><th>R$/m²</th></tr>${f.slice(0,lim).map(r=>`<tr><td>${M[r[0]%100-1]}/${r[0]/100|0}</td><td>${esc(r[1])}</td><td>${esc(r[2])}</td><td>${esc(I.tipos[r[3]])}</td><td>${r[4]} m²</td><td>${R(r[5])}</td><td>${r[4]?R(r[5]/r[4]):'–'}</td></tr>`).join('')}</table></div>${f.length>lim?'<p><button id="more">Mostrar mais</button></p>':''}`:'<p>Nenhuma venda com esses filtros.</p>');
+const m=$('more');if(m)m.onclick=()=>{lim+=500;show()}}
+$('q').oninput=sug;['n','u','t','p'].forEach(i=>$(i).oninput=()=>{lim=200;show()});
+if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js');
+</script></body></html>
