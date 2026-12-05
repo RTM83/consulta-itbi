@@ -4,8 +4,8 @@ input,select,button{font:inherit;padding:10px;border:1px solid var(--l);border-r
 #q{width:100%}.f{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0}.f>*{flex:1;min-width:120px}
 #sug button{display:block;width:100%;text-align:left;margin-top:4px}small{opacity:.7}
 .k{display:flex;gap:8px;flex-wrap:wrap}.k div{border:1px solid var(--l);border-radius:10px;padding:10px;flex:1;min-width:130px}.k b{display:block;font-size:19px}
-.t{overflow-x:auto}table{border-collapse:collapse;width:100%;white-space:nowrap}td,th{padding:7px;border-bottom:1px solid var(--l);text-align:right}td:nth-child(-n+3),th:nth-child(-n+3){text-align:left}button.s{border:0;background:none;padding:4px 0;font-weight:700;cursor:pointer}</style></head><body>
-<h2>Consulta ITBI Rio</h2><small>Vendas de 2011 a out/2026 · valor declarado, não é avaliação</small>
+.t{overflow-x:auto}table{border-collapse:collapse;width:100%;white-space:nowrap}td,th{padding:7px;border-bottom:1px solid var(--l);text-align:right}td:nth-child(-n+3),th:nth-child(-n+3){text-align:left}button.s{border:0;background:none;padding:4px 0;font-weight:700;cursor:pointer}tr.sel{background:#8883}.mm{text-decoration:underline;color:inherit}</style></head><body>
+<h2>Consulta ITBI Rio</h2><p><a href="avaliacao.html"><b>Estimar um imóvel →</b></a></p><small>Vendas de 2011 a out/2026 · valor declarado, não é avaliação</small>
 <div class="f"><select id="b"><option value="">Todos os bairros</option></select></div>
 <p><input id="q" placeholder="Nome da rua (ex.: anibal mendonca)" autocomplete="off"></p><div id="sug"></div>
 <div class="f"><input id="n" placeholder="Número" inputmode="numeric"><input id="u" placeholder="Unidade (ex.: 401)">
@@ -14,7 +14,7 @@ input,select,button{font:inherit;padding:10px;border:1px solid var(--l);border-r
 <script>
 const $=i=>document.getElementById(i),norm=s=>s.normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase();
 const esc=s=>String(s).replace(/[&<>"]/g,c=>'&#'+c.charCodeAt(0)+';'),R=v=>'R$ '+Math.round(v).toLocaleString('pt-BR'),M='jan fev mar abr mai jun jul ago set out nov dez'.split(' ');
-let I,rua,rows=[],cache={},lim=200,ord=0,dir=-1;
+let I,rua,rows=[],cache={},lim=200,ord=0,dir=-1,mes=null,todos=false,chave='';
 const K=[r=>r[0],r=>parseInt(r[1],10)||0,0,0,r=>r[4],r=>r[5],r=>r[4]>0?r[5]/r[4]:0];
 const H=['Mês','Número','Unidade','Tipologia','Área','Valor','R$/m²'];
 const head=()=>H.map((n,i)=>K[i]?`<th aria-sort="${ord===i?(dir>0?'ascending':'descending'):'none'}"><button class="s" data-s="${i}">${n} ${ord===i?(dir>0?'▲':'▼'):'↕'}</button></th>`:`<th>${n}</th>`).join('');
@@ -33,12 +33,16 @@ function show(){if(!I)return;const bv=$('b').value;if(!rua&&(bv===''||!all))retu
 const min=p?(2026-p)*100+11:0;
 const base=src.filter(r=>r[0]>=min&&(t===''||r[3]==t)&&(bv===''||r[6]==bv));
 const f=base.filter(r=>(!n||r[1]===n)&&(!u||norm(r[2]).includes(u))).sort((a,b)=>dir*(K[ord](a)-K[ord](b))||b[0]-a[0]);
+const gm={};f.forEach(r=>(gm[r[0]]??=[]).push(r));const meses=Object.keys(gm).map(Number).sort((a,b)=>b-a);
+const ch=[rua&&rua[0],bv,n,u,t,p].join('|');if(ch!==chave){chave=ch;mes=meses[0]??null;todos=false}
+const det=mes?(gm[mes]||[]):f,nomeM=k=>M[k%100-1]+'/'+(k/100|0);
 const x=m2(f),s=m2(base),avg=a=>a.length?a.reduce((p,c)=>p+c,0)/a.length:0;
 const anos={};f.forEach(r=>(anos[r[0]/100|0]??=[]).push(r));const sa={};base.forEach(r=>(sa[r[0]/100|0]??=[]).push(r));
 $('out').innerHTML=`<h3>${esc(rua?rua[1]:I.bairros[bv])}${n?', '+esc(n):''}</h3><div class="k"><div>Vendas<b>${f.length}</b></div><div>R$/m² mediano<b>${x.length?R(med(x)):'–'}</b></div><div>R$/m² médio<b>${x.length?R(avg(x)):'–'}</b></div><div>${rua?'Rua inteira':'Bairro inteiro'} (mediana)<b>${s.length?R(med(s)):'–'}</b></div></div>`+
-(f.length?`<h4>Por ano (mediana do m²)</h4><div class="t"><table><tr><th>Ano</th><th>Vendas</th><th>Seleção</th><th>${rua?'Rua':'Bairro'}</th></tr>${Object.keys(anos).sort().reverse().map(a=>`<tr><td>${a}</td><td>${anos[a].length}</td><td>${R(med(m2(anos[a])))}</td><td>${R(med(m2(sa[a])))}</td></tr>`).join('')}</table></div>
-<h4>Vendas</h4><div class="t"><table><tr>${head()}${rua?'':'<th>Rua</th>'}</tr>${f.slice(0,lim).map(r=>`<tr><td>${M[r[0]%100-1]}/${r[0]/100|0}</td><td>${esc(r[1])}</td><td>${esc(r[2])}</td><td>${esc(I.tipos[r[3]])}</td><td>${r[4]} m²</td><td>${R(r[5])}</td><td>${r[4]?R(r[5]/r[4]):'–'}</td>${rua?'':`<td>${esc(r[7])}</td>`}</tr>`).join('')}</table></div>${f.length>lim?'<p><button id="more">Mostrar mais</button></p>':''}`:'<p>Nenhuma venda com esses filtros.</p>');
-document.querySelectorAll('button.s').forEach(b=>b.onclick=()=>{const i=+b.dataset.s;dir=ord===i?-dir:-1;ord=i;const x=b.closest('.t').scrollLeft;lim=200;show();const t=document.querySelector('button.s').closest('.t');t.scrollLeft=x});const m=$('more');if(m)m.onclick=()=>{lim+=500;show()}}
+(f.length?`<h4>Vendas por mês</h4><small>Toque no mês para ver o detalhe.</small><div class="t"><table><tr><th>Mês</th><th>Vendas</th><th>R$/m² médio</th></tr>${(todos?meses:meses.slice(0,12)).map(k=>{const v=m2(gm[k]);return`<tr${k===mes?' class="sel"':''}><td><button class="s mm" data-m="${k}" aria-pressed="${k===mes}">${nomeM(k)}</button></td><td>${gm[k].length}</td><td>${v.length?R(avg(v)):'–'}</td></tr>`}).join('')}</table></div>${meses.length>12?`<p><button id="tm">${todos?'Mostrar só 12 meses':'Mostrar todos os '+meses.length+' meses'}</button></p>`:''}
+<h4 id="dh">${mes?'Vendas de '+nomeM(mes)+' ('+det.length+')':'Todas as vendas ('+det.length+')'}</h4>${mes?'<p><button id="tv">Ver todas as vendas do período</button></p>':''}<div class="t"><table><tr>${head()}${rua?'':'<th>Rua</th>'}</tr>${det.slice(0,lim).map(r=>`<tr><td>${M[r[0]%100-1]}/${r[0]/100|0}</td><td>${esc(r[1])}</td><td>${esc(r[2])}</td><td>${esc(I.tipos[r[3]])}</td><td>${r[4]} m²</td><td>${R(r[5])}</td><td>${r[4]?R(r[5]/r[4]):'–'}</td>${rua?'':`<td>${esc(r[7])}</td>`}</tr>`).join('')}</table></div>${det.length>lim?'<p><button id="more">Mostrar mais</button></p>':''}`:'<p>Nenhuma venda com esses filtros.</p>');
+document.querySelectorAll('button.s').forEach(b=>b.onclick=()=>{const i=+b.dataset.s;dir=ord===i?-dir:-1;ord=i;const x=b.closest('.t').scrollLeft;lim=200;show();const t=document.querySelector('button.s').closest('.t');t.scrollLeft=x});document.querySelectorAll('button.mm').forEach(b=>b.onclick=()=>{mes=+b.dataset.m;lim=200;show();$('dh').scrollIntoView({behavior:'smooth'})});
+if($('tv'))$('tv').onclick=()=>{mes=null;lim=200;show()};if($('tm'))$('tm').onclick=()=>{todos=!todos;show()};const m=$('more');if(m)m.onclick=()=>{lim+=500;show()}}
 $('q').oninput=()=>{if(rua&&$('q').value!==rua[1]){rua=null;if($('b').value!=='')bairro();else $('out').textContent='Escolha um bairro ou digite a rua.'}sug()};$('b').onchange=bairro;['n','u','t','p'].forEach(i=>$(i).oninput=()=>{lim=200;show()});
 if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js');
 </script></body></html>
