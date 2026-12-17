@@ -9,7 +9,7 @@ input,select,button{font:inherit;padding:10px;border:1px solid var(--l);border-r
 <div class="f"><select id="b"><option value="">Todos os bairros</option></select></div>
 <p><input id="q" placeholder="Nome da rua (ex.: anibal mendonca)" autocomplete="off"></p><div id="sug"></div>
 <div class="f"><input id="n" placeholder="Número" inputmode="numeric"><input id="u" placeholder="Unidade (ex.: 401)">
-<select id="t"></select><select id="p"><option value="0">Desde 2011</option><option value="10">Últimos 10 anos</option><option value="5">Últimos 5 anos</option><option value="2">Últimos 2 anos</option></select></div>
+<input id="a1" placeholder="Área de (m²)" inputmode="numeric"><input id="a2" placeholder="até (m²)" inputmode="numeric"><select id="t"></select><select id="p"><option value="0">Desde 2011</option><option value="10">Últimos 10 anos</option><option value="5">Últimos 5 anos</option><option value="2">Últimos 2 anos</option></select></div>
 <div id="out">Carregando ruas…</div>
 <script>
 const $=i=>document.getElementById(i),norm=s=>s.normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase();
@@ -32,9 +32,10 @@ try{await loadAll()}catch(e){$('out').textContent='Erro ao carregar o bairro. Es
 function show(){if(!I)return;const bv=$('b').value;if(!rua&&(bv===''||!all))return;const src=rua?rows:all;const n=$('n').value.trim(),u=norm($('u').value.trim()),t=$('t').value,p=+$('p').value;
 const min=p?(2026-p)*100+11:0;
 const base=src.filter(r=>r[0]>=min&&(t===''||r[3]==t)&&(bv===''||r[6]==bv));
-const f=base.filter(r=>(!n||r[1]===n)&&(!u||norm(r[2]).includes(u))).sort((a,b)=>dir*(K[ord](a)-K[ord](b))||b[0]-a[0]);
+const a1=parseFloat($('a1').value.replace(',','.'))||0,a2=parseFloat($('a2').value.replace(',','.'))||0;
+const f=base.filter(r=>(!n||r[1]===n)&&(!u||norm(r[2]).includes(u))&&(!a1||r[4]>=a1)&&(!a2||r[4]<=a2)).sort((a,b)=>dir*(K[ord](a)-K[ord](b))||b[0]-a[0]);
 const gm={};f.forEach(r=>(gm[r[0]]??=[]).push(r));const meses=Object.keys(gm).map(Number).sort((a,b)=>b-a);
-const ch=[rua&&rua[0],bv,n,u,t,p].join('|');if(ch!==chave){chave=ch;mes=meses[0]??null;todos=false}
+const ch=[rua&&rua[0],bv,n,u,t,p,a1,a2].join('|');if(ch!==chave){chave=ch;mes=meses[0]??null;todos=false}
 const det=mes?(gm[mes]||[]):f,nomeM=k=>M[k%100-1]+'/'+(k/100|0);
 const x=m2(f),s=m2(base),avg=a=>a.length?a.reduce((p,c)=>p+c,0)/a.length:0;
 const anos={};f.forEach(r=>(anos[r[0]/100|0]??=[]).push(r));const sa={};base.forEach(r=>(sa[r[0]/100|0]??=[]).push(r));
@@ -43,6 +44,6 @@ $('out').innerHTML=`<h3>${esc(rua?rua[1]:I.bairros[bv])}${n?', '+esc(n):''}</h3>
 <h4 id="dh">${mes?'Vendas de '+nomeM(mes)+' ('+det.length+')':'Todas as vendas ('+det.length+')'}</h4>${mes?'<p><button id="tv">Ver todas as vendas do período</button></p>':''}<div class="t"><table><tr>${head()}${rua?'':'<th>Rua</th>'}</tr>${det.slice(0,lim).map(r=>`<tr><td>${M[r[0]%100-1]}/${r[0]/100|0}</td><td>${esc(r[1])}</td><td>${esc(r[2])}</td><td>${esc(I.tipos[r[3]])}</td><td>${r[4]} m²</td><td>${R(r[5])}</td><td>${r[4]?R(r[5]/r[4]):'–'}</td>${rua?'':`<td>${esc(r[7])}</td>`}</tr>`).join('')}</table></div>${det.length>lim?'<p><button id="more">Mostrar mais</button></p>':''}`:'<p>Nenhuma venda com esses filtros.</p>');
 document.querySelectorAll('button.s').forEach(b=>b.onclick=()=>{const i=+b.dataset.s;dir=ord===i?-dir:-1;ord=i;const x=b.closest('.t').scrollLeft;lim=200;show();const t=document.querySelector('button.s').closest('.t');t.scrollLeft=x});document.querySelectorAll('button.mm').forEach(b=>b.onclick=()=>{mes=+b.dataset.m;lim=200;show();$('dh').scrollIntoView({behavior:'smooth'})});
 if($('tv'))$('tv').onclick=()=>{mes=null;lim=200;show()};if($('tm'))$('tm').onclick=()=>{todos=!todos;show()};const m=$('more');if(m)m.onclick=()=>{lim+=500;show()}}
-$('q').oninput=()=>{if(rua&&$('q').value!==rua[1]){rua=null;if($('b').value!=='')bairro();else $('out').textContent='Escolha um bairro ou digite a rua.'}sug()};$('b').onchange=bairro;['n','u','t','p'].forEach(i=>$(i).oninput=()=>{lim=200;show()});
+$('q').oninput=()=>{if(rua&&$('q').value!==rua[1]){rua=null;if($('b').value!=='')bairro();else $('out').textContent='Escolha um bairro ou digite a rua.'}sug()};$('b').onchange=bairro;['n','u','t','p','a1','a2'].forEach(i=>$(i).oninput=()=>{lim=200;show()});
 if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js');
 </script></body></html>

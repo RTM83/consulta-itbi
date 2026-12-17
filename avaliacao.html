@@ -1,6 +1,6 @@
 <!DOCTYPE html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>Estimativa de imóvel</title>
 <style>:root{color-scheme:light dark}body{font:15px system-ui,sans-serif;max-width:760px;margin:auto;padding:16px}
-input,select,button{font:inherit;padding:10px;border:1px solid #8886;border-radius:8px;background:Canvas;color:CanvasText;box-sizing:border-box;width:100%;margin:4px 0}
+textarea{font:inherit;width:100%;box-sizing:border-box;padding:10px;border:1px solid #8886;border-radius:8px;background:Canvas;color:CanvasText;margin:4px 0}input,select,button{font:inherit;padding:10px;border:1px solid #8886;border-radius:8px;background:Canvas;color:CanvasText;box-sizing:border-box;width:100%;margin:4px 0}
 #rep{border-top:3px solid #17324d;margin-top:16px;padding-top:8px}.big{font-size:23px;font-weight:700}.t{overflow-x:auto}table{border-collapse:collapse;width:100%;font-size:13px}td,th{padding:5px;border-bottom:1px solid #8885;text-align:right}td:first-child,th:first-child,td:nth-child(2),th:nth-child(2){text-align:left}td input[type=checkbox]{width:22px;height:22px}small{opacity:.75}
 @media print{:root{color-scheme:light}.no{display:none!important}body{padding:0;font-size:12px}#rep{margin:0}@page{margin:14mm}}.fora,.fora td{color:#999}</style></head><body>
 <div class="no"><p><a href="index.html">← Consulta de vendas</a></p><h2>Estimativa de imóvel</h2>
@@ -9,6 +9,7 @@ input,select,button{font:inherit;padding:10px;border:1px solid #8886;border-radi
 <select id="t"></select><input id="aj" placeholder="Seu ajuste após a visita, em % (ex.: 5 ou -8)" inputmode="text">
 <input id="mg" placeholder="Margem do preço de anúncio, em % (padrão 10; ex.: 15)" inputmode="decimal"><input id="pr" placeholder="Preço que você quer sugerir, em R$ (opcional)" inputmode="numeric">
 <input id="nome" placeholder="Seu nome e CRECI (fica salvo neste aparelho)"><input id="tel" placeholder="Seu telefone / e-mail">
+<input id="fx" placeholder="Faixa de metragem dos anúncios, ± % (padrão 15)" inputmode="decimal"><textarea id="an" rows="3" placeholder="Anúncios (opcional): cole aqui a página de resultados do ZAP da rua"></textarea><small id="ans"></small>
 <button id="go">Calcular</button><div id="msg">Carregando ruas…</div></div><div id="out"></div>
 <script>
 const $=i=>document.getElementById(i),norm=s=>s.normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase();
@@ -19,6 +20,29 @@ for(const k of ['nome','tel']){try{$(k).value=localStorage.getItem(k)||''}catch(
 fetch('ruas.json').then(r=>r.json()).then(j=>{I=j;I.ruas.forEach(r=>r.k=norm(r[1]+' '+r[2]));$('t').innerHTML=j.tipos.map((t,i)=>`<option value="${i}"${t==='APARTAMENTO'?' selected':''}>${esc(t)}</option>`).join('');$('msg').textContent=''}).catch(()=>$('msg').textContent='Não consegui carregar os dados. Recarregue.');
 $('q').oninput=()=>{rua=null;$('sug').innerHTML='';const w=norm($('q').value).split(/\s+/).filter(Boolean);if(!I||!w.length)return;I.ruas.filter(r=>w.every(x=>r.k.includes(x))).slice(0,8).forEach(r=>{const b=document.createElement('button');b.textContent=r[1]+' · '+r[2];b.onclick=()=>{rua=r;$('q').value=r[1];$('sug').innerHTML=''};$('sug').append(b)})};
 let S=null;
+const PF=/^(rua|avenida|av\.?|travessa|estrada|alameda|praca|largo|ladeira|r\.)\s+/;
+function parseZap(t){const L=t.split(/\r?\n/).map(s=>s.trim()),out=[];let c=null;
+for(const s of L){let m=s.match(/para comprar com ([\d.]+)(?: - ([\d.]+))? m²(?:, (\d+) quartos?)?/);
+if(m){if(c)out.push(c);c={lo:+m[1].replace(/\./g,''),hi:m[2]?+m[2].replace(/\./g,''):0,q:m[3]||'',p:0,cond:'',addr:'',nx:0};continue}
+if(!c)continue;
+if(!c.p&&(m=s.match(/^R\$ ([\d.]+)$/))){c.p=+m[1].replace(/\./g,'');continue}
+if(m=s.match(/^Cond\.(.*)$/)){c.cond=m[1].replace(/\s/g,'');continue}
+if(!c.addr&&/, Rio de Janeiro( - RJ)?$/.test(s)){c.nx=1;continue}
+if(c.nx&&!c.addr&&s){c.addr=s;continue}
+if(s==='Contatar'||/^Ver os \d+ anúncios/.test(s)){out.push(c);c=null}}
+if(c&&c.p)out.push(c);return out}
+function adsFor(rua){const key='an'+rua[0],hoje=new Date().toISOString().slice(0,10);let sv={d:hoje,i:[]};try{sv=JSON.parse(localStorage.getItem(key))||sv}catch(e){}
+const txt=$('an').value.trim();let info='';
+if(txt){const raw=parseZap(txt),sn=norm(rua[1]).replace(PF,''),ok=[];let fora=0;
+for(const c of raw){if(!(c.p>0&&c.lo>0))continue;const ad=norm(c.addr).replace(PF,'');if(!ad||ad.includes('nao informado')||!(ad===sn||sn.includes(ad)||ad.includes(sn))){fora++;continue}ok.push(c)}
+const un=ok.filter(c=>!c.hi),it=[];
+for(const c of ok){if(c.hi&&un.some(u=>u.p===c.p&&u.lo>=c.lo&&u.lo<=c.hi))continue;it.push({a:c.hi?Math.round((c.lo+c.hi)/2):c.lo,p:c.p,q:c.q,rg:c.hi?1:0,k:c.cond})}
+const base=sv.d===hoje?sv.i:[],seen=new Set(base.map(x=>[x.a,x.p].join()));let add=0;
+for(const x of it){const k=[x.a,x.p].join();if(!seen.has(k)){seen.add(k);base.push(x);add++}}
+sv={d:hoje,i:base};try{localStorage.setItem(key,JSON.stringify(sv))}catch(e){}
+info=`Lidos ${raw.length} anúncios: ${add} novos guardados, ${fora} ignorados (outra rua ou endereço não informado).`;$('an').value=''}
+else if(sv.i.length)info=`Usando ${sv.i.length} anúncios guardados desta rua.`;
+$('ans').textContent=info;return sv}
 const num=id=>parseFloat($(id).value.replace(',','.'));
 const r10=v=>R(Math.round(v/1e4)*1e4);
 $('go').onclick=async()=>{const area=num('a'),n=$('n').value.trim(),t=+$('t').value;$('out').innerHTML='';S=null;
@@ -27,24 +51,34 @@ $('msg').textContent='Calculando…';let sh;try{const r=await fetch(`${rua[0]%20
 const base=sh[rua[0]].filter(r=>r[3]===t&&r[4]>0&&r[5]>0).sort((a,b)=>b[0]-a[0]);
 let comp=base.filter(r=>r[0]>=202511),meses=12;if(comp.length<3){comp=base.filter(r=>r[0]>=202411);meses=24}
 if(!comp.length){$('msg').textContent='Nenhuma venda comparável nesta rua nos últimos 24 meses.';return}
-$('msg').textContent='';S={comp,meses,area,n,t,rua,u:$('u').value};draw();$('out').scrollIntoView()};
-function draw(){if(!S)return;const{comp,meses,area,n,t,rua,u}=S;
+$('msg').textContent='';S={comp,meses,area,n,t,rua,u:$('u').value,ad:adsFor(rua)};draw();$('out').scrollIntoView()};
+function draw(){if(!S)return;const{comp,meses,area,n,t,rua,u,ad}=S;
 const mg=$('mg').value.trim()===''?10:num('mg')||0,pr=parseFloat($('pr').value.replace(/\D/g,''))||0,aj=parseFloat($('aj').value.replace('−','-').replace(',','.'))||0;
 if(Math.abs(aj)>30){$('out').innerHTML='<p>Use ajuste entre -30% e 30%.</p>';return}
 if(mg<0||mg>30){$('out').innerHTML='<p>Use margem entre 0 e 30%.</p>';return}
 const med0=pct(comp.map(r=>r[5]/r[4]).sort((a,b)=>a-b),.5),fora=r=>Math.abs(r[5]/r[4]/med0-1)>.25;
 const usadas=comp.filter(r=>!fora(r)),excl=comp.filter(fora);
 if(!usadas.length){$('out').innerHTML='<p>As vendas desta rua variam demais para calcular uma referência.</p>';return}
+const fx=$('fx').value.trim()===''?15:num('fx')||0;let adsHtml='';
+if(ad&&ad.i.length){const sel=ad.i.filter(x=>Math.abs(x.a/area-1)<=fx/100).sort((a,b)=>a.p/a.a-b.p/b.a),vend=pct(usadas.map(r=>r[5]/r[4]).sort((a,b)=>a-b),.5),dt=new Date(ad.d+'T12:00').toLocaleDateString('pt-BR');
+if(!sel.length)adsHtml=`<h3>Anúncios na rua</h3><p><small>Nenhum anúncio guardado com metragem entre ${Math.round(area*(1-fx/100))} e ${Math.round(area*(1+fx/100))} m².</small></p>`;
+else{const pm=sel.map(x=>x.p/x.a),ped=pct(pm,.5),dif=(ped/vend-1)*100;
+adsHtml=`<h3>Vendido x pedido</h3><div class="t"><table><tr><th></th><th>R$/m²</th><th>Para ${area} m²</th></tr>
+<tr><td>Vendido (ITBI, mediana)</td><td>${R(vend)}</td><td>${r10(vend*area)}</td></tr>
+<tr><td>Pedido (${sel.length} anúncios, mediana)</td><td>${R(ped)}</td><td>${r10(ped*area)}</td></tr></table></div>
+<p>${dif>=0?'Os anúncios pedem':'Os anúncios estão'} ${Math.abs(dif).toFixed(0)}% ${dif>=0?'acima':'abaixo'} do que foi vendido.${sel.length<3?' <b>Poucos anúncios: referência frágil.</b>':''}</p>
+<small>Anúncios à venda na rua, de ${Math.round(area*(1-fx/100))} a ${Math.round(area*(1+fx/100))} m² (coletados em ${dt}). Preço pedido não é preço de venda.</small>
+<div class="t"><table><tr><th>Área</th><th>Quartos</th><th>Pedido</th><th>R$/m²</th></tr>${sel.map(x=>`<tr><td>${x.a}${x.rg?'*':''} m²</td><td>${esc(x.q||'–')}</td><td>${R(x.p)}</td><td>${R(x.p/x.a)}</td></tr>`).join('')}</table></div>${sel.some(x=>x.rg)?'<small>* área média de um anúncio com faixa de metragem.</small>':''}`}}
 const linha=r=>`<tr${fora(r)?' class="fora"':''}><td>${mn(r[0])}</td><td>${esc(r[1])} ${esc(r[2])}</td><td>${r[4]}</td><td>${R(r[5])}</td><td>${R(r[5]/r[4])}</td></tr>`;
 const cab='<tr><th>Mês</th><th>Nº / unidade</th><th>Área</th><th>Valor</th><th>R$/m²</th></tr>';
 const v=usadas.map(r=>r[5]/r[4]).sort((a,b)=>a-b),preco=pr||pct(v,.5)*area*(1+mg/100)*(1+aj/100);
 $('out').innerHTML=`<div id="rep"><h2>Sugestão de preço</h2><p><b>${esc(rua[1])}, ${esc(n)}${u?' · '+esc(u):''}</b><br>${esc(I.tipos[t])} · ${area} m²</p>
 <p>Preço sugerido de anúncio<br><span class="big">${pr?R(preco):r10(preco)}</span><br>${R(preco/area)}/m²</p>
 <p>${pr?'Preço definido pelo corretor. Abaixo, as vendas registradas na rua para referência.':`Mediana do m² das ${usadas.length} vendas consideradas${mg?`, mais margem de anúncio de ${mg}%`:''}${aj?`, com ajuste após a visita de ${aj>0?'+':''}${String(aj).replace('.',',')}%`:''}.`}${usadas.length<3?' <b>Poucas vendas: referência frágil.</b>':''}</p>
-<h3>${usadas.length} de ${comp.length} vendas dos últimos ${meses} meses entram no cálculo</h3><small>Todas as vendas desse tipo de imóvel, de qualquer metragem.</small>${excl.length?`<br><small><span class="fora">Em cinza</span>: ${excl.length} venda(s) desconsiderada(s), com R$/m² mais de 25% acima ou abaixo da mediana inicial de ${R(med0)}.</small>`:''}<div class="t"><table>${cab}${comp.map(linha).join('')}</table></div>
+${adsHtml}<h3>${usadas.length} de ${comp.length} vendas dos últimos ${meses} meses entram no cálculo</h3><small>Todas as vendas desse tipo de imóvel, de qualquer metragem.</small>${excl.length?`<br><small><span class="fora">Em cinza</span>: ${excl.length} venda(s) desconsiderada(s), com R$/m² mais de 25% acima ou abaixo da mediana inicial de ${R(med0)}.</small>`:''}<div class="t"><table>${cab}${comp.map(linha).join('')}</table></div>
 <p><small>Fonte das vendas: ITBI, Secretaria Municipal de Fazenda do Rio (valores declarados). Não é laudo de avaliação. Vista, andar, vaga e conservação não constam na base.</small></p>
 <p><b>${esc($('nome').value)}</b><br>${esc($('tel').value)}<br><small>${new Date().toLocaleDateString('pt-BR')}</small></p></div>${'<button class="no" id="pdf">Salvar em PDF / imprimir</button>'}`;
 const p=$('pdf');if(p)p.onclick=()=>window.print()}
-['aj','mg','pr','nome','tel'].forEach(i=>$(i).addEventListener('input',draw));
+['aj','mg','fx','pr','nome','tel'].forEach(i=>$(i).addEventListener('input',draw));
 for(const i of ['q','n','a','t','u'])$(i).addEventListener('input',()=>{S=null;$('out').innerHTML=''});
 </script></body></html>
