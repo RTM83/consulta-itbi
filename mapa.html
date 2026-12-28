@@ -1,0 +1,64 @@
+<!DOCTYPE html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>Mapa de vendas</title>
+<link rel="stylesheet" href="leaflet.css">
+<style>:root{color-scheme:light dark}body{font:15px system-ui,sans-serif;max-width:900px;margin:auto;padding:12px}
+input,select,button{font:inherit;padding:9px;border:1px solid #8886;border-radius:8px;background:Canvas;color:CanvasText;box-sizing:border-box;width:100%;margin:3px 0}
+.f{display:flex;flex-wrap:wrap;gap:6px}.f>*{flex:1;min-width:110px}#map{height:55vh;min-height:320px;border-radius:10px;margin:8px 0}
+.k{display:flex;flex-wrap:wrap;gap:8px}.k div{flex:1;min-width:120px;background:#8881;border-radius:8px;padding:8px}.k b{display:block;font-size:18px}
+.t{overflow-x:auto}table{border-collapse:collapse;width:100%;font-size:13px}td,th{padding:5px;border-bottom:1px solid #8885;text-align:right}td:first-child,th:first-child,td:nth-child(2),th:nth-child(2){text-align:left}
+small{opacity:.75}.pin{border-radius:12px;padding:1px 6px;font:700 11px system-ui;color:#fff;white-space:nowrap;border:2px solid #fff;box-shadow:0 1px 3px #0006;text-align:center}
+#sug button{text-align:left}h2{margin:6px 0}
+</style></head><body>
+<p><a href="index.html">← Consulta de vendas</a> · <a href="avaliacao.html">Estimar um imóvel</a></p><h2>Mapa de vendas parecidas</h2>
+<div class="f"><input id="q" placeholder="Rua (ou toque no mapa)" autocomplete="off"><input id="n" placeholder="Número" inputmode="numeric"></div><div id="sug"></div>
+<div class="f"><input id="a" placeholder="Área em m² (opcional)" inputmode="decimal"><input id="fx" placeholder="Faixa ± %" inputmode="decimal"><input id="r" placeholder="Raio (m)" inputmode="numeric"></div>
+<div class="f"><select id="t"></select><select id="p"><option value="6">Últimos 6 meses</option><option value="12" selected>Últimos 12 meses</option><option value="24">Últimos 24 meses</option><option value="36">Últimos 36 meses</option><option value="0">Todo o período</option></select></div>
+<small>Padrões: faixa de ±10% na metragem e raio de 500 m.</small><button id="go">Buscar</button><div id="msg"><small>Carregando…</small></div>
+<div id="map"></div><div id="out"></div>
+<script src="leaflet.js"></script>
+<script>
+const $=i=>document.getElementById(i),norm=s=>s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
+const esc=s=>String(s).replace(/[&<>"]/g,c=>'&#'+c.charCodeAt(0)+';'),R=v=>'R$ '+Math.round(v).toLocaleString('pt-BR'),M='jan fev mar abr mai jun jul ago set out nov dez'.split(' '),mn=k=>M[k%100-1]+'/'+(k/100|0);
+const pct=(a,p)=>{const i=(a.length-1)*p,l=Math.floor(i);return a[l]+((a[l+1]??a[l])-a[l])*(i-l)};
+const num=id=>parseFloat($(id).value.replace(',','.'));
+let I,rua,CO,ctr=null,layer,circ,pin,rows=[],lim=100;
+const hav=(a,b,c,d)=>{const x=Math.PI/180,u=(c-a)*x,v=(d-b)*x,h=Math.sin(u/2)**2+Math.cos(a*x)*Math.cos(c*x)*Math.sin(v/2)**2;return 12742000*Math.asin(Math.sqrt(h))};
+const map=L.map('map',{zoomControl:true}).setView([-22.9845,-43.2],14);
+L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap'}).addTo(map);layer=L.layerGroup().addTo(map);
+map.on('click',e=>{setCtr(e.latlng.lat,e.latlng.lng);rua=null;$('q').value='';$('n').value='';go()});
+function setCtr(la,lo){ctr=[la,lo];if(pin)pin.setLatLng(ctr);else pin=L.marker(ctr,{icon:L.divIcon({html:'<div style="width:18px;height:18px;border-radius:50%;background:#17324d;border:3px solid #fff;box-shadow:0 0 4px #000a"></div>',className:'',iconSize:[18,18],iconAnchor:[9,9]}),zIndexOffset:1000}).addTo(map)}
+fetch('ruas.json').then(r=>r.json()).then(j=>{I=j;I.ruas.forEach(r=>r.k=norm(r[1]+' '+r[2]));$('t').innerHTML=j.tipos.map((t,i)=>`<option value="${i}"${t==='APARTAMENTO'?' selected':''}>${esc(t)}</option>`).join('');$('msg').innerHTML='<small>Escolha a rua e o número, ou toque no mapa.</small>';
+const u=new URLSearchParams(location.search);if(u.get('c')){rua=I.ruas.find(r=>r[0]==u.get('c'));if(rua){$('q').value=rua[1];$('n').value=u.get('n')||'';$('a').value=u.get('a')||'';go()}}}).catch(()=>$('msg').textContent='Não consegui carregar os dados. Recarregue.');
+$('q').oninput=()=>{rua=null;$('sug').innerHTML='';const w=norm($('q').value).split(/\s+/).filter(Boolean);if(!I||!w.length)return;I.ruas.filter(r=>w.every(x=>r.k.includes(x))).slice(0,8).forEach(r=>{const b=document.createElement('button');b.textContent=r[1]+' · '+r[2];b.onclick=()=>{rua=r;$('q').value=r[1];$('sug').innerHTML=''};$('sug').append(b)})};
+const gc={};const cell=async(iy,ix)=>gc[iy+'_'+ix]??=await fetch(`g_${iy}_${ix}.json`).then(r=>r.ok?r.json():[]).catch(()=>[]);
+async function locate(){if(!rua||!$('n').value.trim())return false;$('msg').innerHTML='<small>Localizando o endereço…</small>';
+if(!CO){try{CO=await fetch('coords.json').then(r=>r.json())}catch(e){$('msg').textContent='Erro ao carregar as coordenadas.';return false}}
+const s=CO[rua[0]],n=$('n').value.trim().replace(/^0+/,'');if(!s){$('msg').textContent='Esta rua não tem coordenadas na base. Toque no mapa para escolher o ponto.';return false}
+let c=s[n];if(!c){const v=parseInt(n);const ks=Object.keys(s).filter(k=>/^\d+$/.test(k));if(!ks.length||isNaN(v)){c=Object.values(s)[0]}else{const k=ks.reduce((b,k)=>Math.abs(k-v)<Math.abs(b-v)?k:b);c=s[k]}}
+setCtr(c[0],c[1]);return true}
+async function go(){if(rua&&$('n').value.trim()){if(!await locate())return}else if(!ctr){$('msg').textContent='Escolha a rua e o número, ou toque no mapa.';return}
+const r=num('r')>0?num('r'):500,fx=$('fx').value.trim()===''?10:(num('fx')||0),a=num('a')||0,t=+$('t').value,mo=+$('p').value;
+$('msg').innerHTML='<small>Buscando vendas…</small>';
+const dla=r/111320,dlo=r/(111320*Math.cos(ctr[0]*Math.PI/180)),S=.05;
+const y0=Math.floor((ctr[0]-dla+23.2)/S),y1=Math.floor((ctr[0]+dla+23.2)/S),x0=Math.floor((ctr[1]-dlo+44)/S),x1=Math.floor((ctr[1]+dlo+44)/S);
+const ps=[];for(let y=y0;y<=y1;y++)for(let x=x0;x<=x1;x++)ps.push(cell(y,x));const all=(await Promise.all(ps)).flat();
+let mx=0;for(const bd of all)for(const q of bd[4])if(q[0]>mx)mx=q[0];const min=mo?((mx/100|0)*12+(mx%100-1)-mo+1):0;
+rows=[];for(const bd of all){const d=hav(ctr[0],ctr[1],bd[2],bd[3]);if(d>r)continue;for(const q of bd[4]){if(q[2]!==t||!(q[3]>0)||!(q[4]>0))continue;if(mo&&((q[0]/100|0)*12+(q[0]%100-1))<min)continue;if(a&&Math.abs(q[3]/a-1)>fx/100+1e-9)continue;rows.push({ym:q[0],la:bd[2],lo:bd[3],n:bd[1],u:q[1],ar:q[3],v:q[4],m2:q[4]/q[3],d,cl:bd[0]})}}
+rows.sort((p,q)=>p.d-q.d);lim=100;draw(r,fx,a)}
+function col(x,lo,hi){const f=Math.max(0,Math.min(1,(x-lo)/((hi-lo)||1))),h=120-120*f;return`hsl(${h},70%,38%)`}
+function draw(r,fx,a){layer.clearLayers();if(circ)map.removeLayer(circ);circ=L.circle(ctr,{radius:r,color:'#17324d',weight:2,fillOpacity:.04}).addTo(map);map.fitBounds(circ.getBounds());
+const nm=new Map(I.ruas.map(x=>[x[0],x[1]]));
+if(!rows.length){$('out').innerHTML='';$('msg').innerHTML='<p>Nenhuma venda nessa faixa. Aumente o raio ou a faixa de metragem.</p>';return}
+const m2=rows.map(x=>x.m2).sort((p,q)=>p-q),lo=pct(m2,.1),hi=pct(m2,.9),md=pct(m2,.5);
+const g=new Map();for(const x of rows){const k=x.la+','+x.lo;(g.get(k)??(g.set(k,[]),g.get(k))).push(x)}
+for(const [k,v] of g){const mm=pct(v.map(x=>x.m2).sort((p,q)=>p-q),.5),first=v[0];
+const html=`<div class="pin" style="background:${col(mm,lo,hi)}">${Math.round(mm/1000)}k${v.length>1?' · '+v.length:''}</div>`;
+const mk=L.marker([first.la,first.lo],{icon:L.divIcon({html,className:'',iconSize:null})});
+mk.bindPopup(`<b>${esc(nm.get(first.cl)||'')}, ${esc(first.n)}</b><br>`+v.slice(0,8).map(x=>`${mn(x.ym)} · ${esc(x.u)||'–'} · ${x.ar} m² · ${R(x.v)} · <b>${R(x.m2)}/m²</b>`).join('<br>')+(v.length>8?`<br>+${v.length-8}`:''));layer.addLayer(mk)}
+$('msg').innerHTML=`<small>${rows.length} vendas em ${g.size} endereços, dentro de ${r} m${a?`, de ${Math.round(a*(1-fx/100))} a ${Math.round(a*(1+fx/100))} m²`:''}. Cor: verde = R$/m² mais baixo, vermelho = mais alto.</small>`;
+$('out').innerHTML=`<div class="k"><div>Vendas<b>${rows.length}</b></div><div>R$/m² mediano<b>${R(md)}</b></div><div>Faixa (10% a 90%)<b>${Math.round(lo/1000)}k a ${Math.round(hi/1000)}k</b></div>${a?`<div>Mediana × ${a} m²<b>${R(md*a)}</b></div>`:''}</div>
+<h3>Vendas, da mais perto para a mais longe</h3><div class="t"><table><tr><th>Dist.</th><th>Endereço</th><th>Mês</th><th>Área</th><th>Valor</th><th>R$/m²</th></tr>${rows.slice(0,lim).map(x=>`<tr><td>${Math.round(x.d)} m</td><td>${esc(nm.get(x.cl)||'')}, ${esc(x.n)} ${esc(x.u)}</td><td>${mn(x.ym)}</td><td>${x.ar}</td><td>${R(x.v)}</td><td>${R(x.m2)}</td></tr>`).join('')}</table></div>${rows.length>lim?'<p><button id="more">Mostrar mais</button></p>':''}
+<p><small>Fonte: ITBI (Prefeitura do Rio, valores declarados) e endereços do IBGE (CNEFE 2022). Posição aproximada.</small></p>`;
+const b=$('more');if(b)b.onclick=()=>{lim+=200;draw2(r,fx,a)}}
+function draw2(r,fx,a){const s=document.scrollingElement.scrollTop;draw(r,fx,a);document.scrollingElement.scrollTop=s}
+$('go').onclick=go;
+</script></body></html>
